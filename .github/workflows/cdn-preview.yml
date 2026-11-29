@@ -96,32 +96,42 @@ jobs:
           }
           console.log(`CDN preview accepts live archive schema (${archive.length} cycles)`);
           NODE
-      - name: Verify the same-origin compact snapshot matches the archive head
+      - name: Verify the canonical compact snapshot and bounded archive fallback
         shell: bash
         run: |
           set -euo pipefail
           latest_url=$(node -e 'process.stdout.write(require("./cdn-preview/app.js").LATEST_URL)')
           archive_url=$(node -e 'process.stdout.write(require("./cdn-preview/app.js").ARCHIVE_URL)')
-          test "$latest_url" = "./research-latest.json"
+          test "$latest_url" = "https://raw.githubusercontent.com/youreejerry7-wq/aether-infinity/main/data/research-latest.json"
           test "$archive_url" = "https://raw.githubusercontent.com/youreejerry7-wq/aether-infinity/main/data/research.json"
-          python - <<'PY'
-          import json
-          from pathlib import Path
-
-          archive_path = Path("data/research.json")
-          snapshot_path = Path("cdn-preview/research-latest.json")
-          archive = json.loads(archive_path.read_text(encoding="utf-8"))
-          snapshot = json.loads(snapshot_path.read_text(encoding="utf-8"))
-          assert isinstance(archive, list) and archive
-          assert snapshot == [archive[0]], "same-origin snapshot must equal the current archive head"
-          archive_bytes = archive_path.stat().st_size
-          snapshot_bytes = snapshot_path.stat().st_size
-          reduction = 100 * (1 - snapshot_bytes / archive_bytes)
-          assert snapshot_bytes <= archive_bytes * 0.20, (
-              f"snapshot must be at least 80% smaller (snapshot={snapshot_bytes}, archive={archive_bytes})"
-          )
-          print(f"Same-origin snapshot: {snapshot_bytes} bytes vs {archive_bytes} archive bytes ({reduction:.1f}% smaller)")
-          PY
+          test ! -e cdn-preview/research-latest.json
+          latest_status=$(curl -sS --show-error -L --connect-timeout 10 --max-time 30 \
+            --dump-header "$RUNNER_TEMP/latest.headers" \
+            --output "$RUNNER_TEMP/research-latest.json" \
+            --write-out '%{http_code}' "$latest_url")
+          case "$latest_status" in
+            200)
+              grep -Eiq '^cache-control:.*max-age=[1-9][0-9]*' "$RUNNER_TEMP/latest.headers"
+              grep -Eiq '^access-control-allow-origin:[[:space:]]*\*([[:space:]]|$)' "$RUNNER_TEMP/latest.headers"
+              python - "$RUNNER_TEMP/research-latest.json" <<'PY'
+              import json, pathlib, sys
+              path = pathlib.Path(sys.argv[1])
+              snapshot = json.loads(path.read_text(encoding="utf-8"))
+              assert isinstance(snapshot, list) and len(snapshot) == 1
+              assert isinstance(snapshot[0], dict)
+              assert isinstance(snapshot[0].get("experiments"), list)
+              assert path.stat().st_size <= 2048
+              print(f"Main-branch compact snapshot valid: {path.stat().st_size} bytes")
+              PY
+              ;;
+            404)
+              echo "Main-branch compact snapshot is not published yet; the preview will use the full-archive fallback until the release-policy PR publishes it."
+              ;;
+            *)
+              echo "::error::Unexpected compact snapshot HTTP status: $latest_status"
+              exit 1
+              ;;
+          esac
           grep -Eq 'compactSnapshotEnabled:[[:space:]]*true' cdn-preview/app.js
 
       - name: Measure first and repeat AETHER latency and payloads (read-only)
@@ -180,7 +190,7 @@ jobs:
               -w '%{http_code} %{time_starttransfer} %{time_total} %{size_download}' "$base/$asset_url" || true)
             read -r code ttfb total bytes <<< "${metrics:-}"
             echo "static_js attempt=$attempt HTTP=${code:-000} ttfb_seconds=${ttfb:-n/a} total_seconds=${total:-n/a} bytes=${bytes:-0}"
-            if [ "${code:-}" = "200" ] && grep -Fq './research-latest.json' "$RUNNER_TEMP/cdn-preview.js" && grep -Fq 'raw.githubusercontent.com/youreejerry7-wq/aether-infinity/main/data/research.json' "$RUNNER_TEMP/cdn-preview.js" && cmp --silent "$RUNNER_TEMP/cdn-preview.js" cdn-preview/app.js; then
+            if [ "${code:-}" = "200" ] && grep -Fq 'https://raw.githubusercontent.com/youreejerry7-wq/aether-infinity/main/data/research-latest.json' "$RUNNER_TEMP/cdn-preview.js" && grep -Fq 'https://raw.githubusercontent.com/youreejerry7-wq/aether-infinity/main/data/research.json' "$RUNNER_TEMP/cdn-preview.js" && cmp --silent "$RUNNER_TEMP/cdn-preview.js" cdn-preview/app.js; then
               js_match=1
               break
             fi
@@ -195,22 +205,29 @@ jobs:
             exit 1
           fi
           echo "static_js matches checked-out PR asset sha256=$(sha256sum cdn-preview/app.js | cut -d' ' -f1)"
-          grep -Fq './research-latest.json' "$RUNNER_TEMP/cdn-preview.js"
-          grep -Fq 'raw.githubusercontent.com/youreejerry7-wq/aether-infinity/main/data/research.json' "$RUNNER_TEMP/cdn-preview.js"
+          grep -Fq 'https://raw.githubusercontent.com/youreejerry7-wq/aether-infinity/main/data/research-latest.json' "$RUNNER_TEMP/cdn-preview.js"
+          grep -Fq 'https://raw.githubusercontent.com/youreejerry7-wq/aether-infinity/main/data/research.json' "$RUNNER_TEMP/cdn-preview.js"
           grep -q 'aether.archive.preview.snapshot-missing-until.v1' "$RUNNER_TEMP/cdn-preview.js"
           # Catch a stale staging deploy that has not picked up the stale-snapshot fallback.
           grep -Fq 'const latestData = await latestResponse.json();' "$RUNNER_TEMP/cdn-preview.js"
           grep -Fq 'if (isUsableArchive(latestData))' "$RUNNER_TEMP/cdn-preview.js"
           grep -Fq '15 * 60 * 1000' "$RUNNER_TEMP/cdn-preview.js"
-          metrics=$(curl -sS -L --connect-timeout 5 --max-time 12 \
+          snapshot_url=$(node -e 'process.stdout.write(require("./cdn-preview/app.js").LATEST_URL)')
+          metrics=$(curl -sS --show-error -L --connect-timeout 5 --max-time 12 \
             -D "$RUNNER_TEMP/cdn-preview-latest.headers" \
             -o "$RUNNER_TEMP/cdn-preview-latest.json" \
-            -w '%{http_code} %{time_starttransfer} %{time_total} %{size_download}' "$base/research-latest.json")
-          read -r code ttfb total bytes <<< "$metrics"
-          echo "static_snapshot HTTP=$code ttfb_seconds=$ttfb total_seconds=$total bytes=$bytes"
-          test "$code" = "200"
-          cmp --silent "$RUNNER_TEMP/cdn-preview-latest.json" cdn-preview/research-latest.json
-          grep -Eiq '^content-type:[[:space:]]*application/json' "$RUNNER_TEMP/cdn-preview-latest.headers"
+            -w '%{http_code} %{time_starttransfer} %{time_total} %{size_download}' "$snapshot_url" || true)
+          read -r code ttfb total bytes <<< "${metrics:-}"
+          echo "canonical_snapshot HTTP=${code:-000} ttfb_seconds=${ttfb:-n/a} total_seconds=${total:-n/a} bytes=${bytes:-0}"
+          if [ "${code:-}" = "200" ]; then
+            test "${bytes:-0}" -le 2048
+            grep -Eiq '^content-type:[[:space:]]*application/json' "$RUNNER_TEMP/cdn-preview-latest.headers"
+          elif [ "${code:-}" = "404" ]; then
+            echo "Canonical compact snapshot is not on main yet; the browser must use the full-archive fallback."
+          else
+            echo "::error::Unexpected canonical snapshot status: ${code:-000}"
+            exit 1
+          fi
           source_bytes=$(wc -c < "$RUNNER_TEMP/cdn-preview.js")
           gzip_bytes=$(gzip -c "$RUNNER_TEMP/cdn-preview.js" | wc -c)
           echo "CDN JavaScript source_bytes=$source_bytes gzip_bytes=$gzip_bytes"

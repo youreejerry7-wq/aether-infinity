@@ -113,14 +113,14 @@ async function main() {
     }
     assert.ok(renderedRows > 0, "the public archive should render at least one experiment row");
     assert.ok(
-      externalRequests.length <= 1,
-      "only the optional full-archive fallback may leave the static origin"
+      externalRequests.length <= 2,
+      "the compact snapshot and optional full-archive fallback are the only external requests"
     );
     assert.deepEqual(unexpectedExternal, [], "only the public GitHub Raw archive may be contacted");
     assert.deepEqual(flaskOrApiRequests, [], "the static preview must not wake or call the Flask service");
     assert.ok(
       compactSnapshotLoaded || rawArchiveResponses.some((response) => response.status === 200),
-      "the local compact snapshot or public full-archive fallback must load successfully"
+      "the canonical compact snapshot or public full-archive fallback must load successfully"
     );
     // Generous CI guardrails for the isolated static CDN preview, not a global SLA.
     assert.ok(pageMetrics.navigationTtfbMs > 0 && pageMetrics.navigationTtfbMs <= 3000,
@@ -138,8 +138,8 @@ async function main() {
         compactSnapshotResponse.bodyBytes > 0 && compactSnapshotResponse.bodyBytes <= 2048,
         "a fresh compact snapshot must be nonempty and no larger than 2 KiB"
       );
-      assert.equal(externalRequests.length, 0,
-        "the same-origin compact snapshot should require no external archive request");
+      assert.equal(externalRequests.length, 1,
+        "a valid compact snapshot should be the only external request");
       assert.ok(decodedResponseBodyBytes <= 25000,
         "compact-snapshot initial HTML, JS, and data payload should stay below 25 KB");
     } else {
@@ -147,11 +147,11 @@ async function main() {
         fullArchiveLoaded,
         "a stale, missing, or invalid compact snapshot must fall back to the canonical archive"
       );
-      assert.equal(externalRequests.length, 1,
-        "snapshot fallback should make only one external full-archive request");
+      assert.equal(externalRequests.length, 2,
+        "a missing compact snapshot plus full-archive fallback should make exactly two external requests");
       assert.ok(
         requestUrls.some((url) => new URL(url).pathname.endsWith("/research-latest.json")),
-        "the same-origin compact snapshot should be attempted before the canonical fallback"
+        "the canonical main-branch compact snapshot should be attempted before the fallback"
       );
       assert.ok(
         externalRequests.some((url) => url.endsWith("/data/research.json")),

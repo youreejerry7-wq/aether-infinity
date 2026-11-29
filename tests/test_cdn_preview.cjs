@@ -177,14 +177,14 @@ test("a stale full-archive fallback remains visibly labeled when the compact sna
   assert.match(h.document.nodes.summary.textContent, /STALE$/);
   assert.match(h.document.nodes.status.textContent, /Archive is stale/);
 });
-test("staging preview reads a same-origin compact snapshot", async () => {
+test("staging preview reads the canonical main-branch compact snapshot", async () => {
   const payload = archive("current compact snapshot").slice(0, 1);
   const h = makeHarness(async (url) => {
     assert.equal(url, LATEST_URL, "staging should fetch the canonical main snapshot first");
     return { ok: true, status: 200, json: async () => payload };
   }, 1000, null, true);
 
-  assert.equal(LATEST_URL, "./research-latest.json");
+  assert.equal(LATEST_URL, "https://raw.githubusercontent.com/youreejerry7-wq/aether-infinity/main/data/research-latest.json");
   assert.match(ARCHIVE_URL, /^https:\/\/raw\.githubusercontent\.com\/youreejerry7-wq\/aether-infinity\/main\/data\/research\.json$/);
   assert.equal(await h.controller.refresh(false), true);
   assert.deepEqual(h.calls.map((call) => call.url), [LATEST_URL]);
@@ -193,8 +193,8 @@ test("staging preview reads a same-origin compact snapshot", async () => {
     "current compact snapshot"
   );
 
-  // The compact snapshot is served beside the static HTML; the public full
-  // archive remains a read-only fallback if the local asset is unavailable.
+  // The compact snapshot is published with the main-branch archive; the public
+  // full archive remains a read-only fallback until that snapshot is available.
   const source = fs.readFileSync(path.join(__dirname, "../cdn-preview/app.js"), "utf8");
   const browserBootstrap = source.slice(source.lastIndexOf("if (root.document"));
   assert.match(browserBootstrap, /compactSnapshotEnabled\s*:\s*true/);
@@ -628,7 +628,7 @@ test("static preview transfer budget and external data dependency stay bounded",
 
   const source = script.toString("utf8");
   const absoluteUrls = [...source.matchAll(/https?:\/\/[^"'\s]+/g)].map((match) => match[0]);
-  assert.equal(LATEST_URL, "./research-latest.json");
+  assert.equal(LATEST_URL, "https://raw.githubusercontent.com/youreejerry7-wq/aether-infinity/main/data/research-latest.json");
   assert.deepEqual(absoluteUrls, [ARCHIVE_URL], "only the full-archive fallback may be external");
   assert.equal(source.split("fetchImpl(LATEST_URL").length - 1, 1);
   assert.equal(source.split("fetchImpl(ARCHIVE_URL").length - 1, 1);
@@ -753,16 +753,9 @@ test("a cached stale archive is labeled before the refresh request", () => {
   assert.equal(h.calls.length, 0);
 });
 
-test("same-origin snapshot exactly matches the current archive head and stays compact", () => {
-  const archivePath = path.join(__dirname, "../data/research.json");
+test("compact snapshot follows the main-branch feed and no stale static copy is bundled", () => {
   const snapshotPath = path.join(__dirname, "../cdn-preview/research-latest.json");
-  const archive = JSON.parse(fs.readFileSync(archivePath, "utf8"));
-  const snapshot = JSON.parse(fs.readFileSync(snapshotPath, "utf8"));
-  assert.ok(Array.isArray(archive) && archive.length > 0);
-  assert.deepEqual(snapshot, [archive[0]]);
-  assert.equal(LATEST_URL, "./research-latest.json");
-  assert.ok(
-    fs.statSync(snapshotPath).size <= fs.statSync(archivePath).size * 0.2,
-    "the local latest-cycle snapshot must be at least 80% smaller than the full archive"
-  );
+  assert.equal(LATEST_URL, "https://raw.githubusercontent.com/youreejerry7-wq/aether-infinity/main/data/research-latest.json");
+  assert.equal(ARCHIVE_URL, "https://raw.githubusercontent.com/youreejerry7-wq/aether-infinity/main/data/research.json");
+  assert.equal(fs.existsSync(snapshotPath), false, "the static site must not bundle an hourly snapshot that can go stale");
 });

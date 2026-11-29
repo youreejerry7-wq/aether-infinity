@@ -25,16 +25,16 @@
     th { color: #9fb0c6; }
     footer { margin-top: 18px; }
   </style>
-  <!-- Preload the compact same-origin data asset; the normal path needs no external request. -->
-  <link rel="preload" href="./research-latest.json" as="fetch" crossorigin="anonymous" fetchpriority="high">
-  <script src="./app.js?v=b045bda57858" defer></script>
+  <!-- Warm the public data origin before the compact snapshot fetch begins. -->
+  <link rel="preconnect" href="https://raw.githubusercontent.com" crossorigin>
+  <script src="./app.js?v=c37da18f52cc" defer></script>
 </head>
 <body>
   <main>
     <header>
       <h1>AETHER ∞</h1>
       <p>Read-only research archive · lightweight static preview</p>
-      <p>This page reads a compact same-origin snapshot with a public full-archive fallback. It does not call or wake the Flask API.</p>
+      <p>This page reads the compact snapshot published on the canonical main branch, with a public full-archive fallback. It does not call or wake the Flask API.</p>
     </header>
 
     <section aria-labelledby="archive-title">

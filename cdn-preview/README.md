@@ -4,7 +4,7 @@ This directory is an isolated, static-only frontend experiment intended to measu
 
 ## Safety and scope
 
-- Loads a one-record `research-latest.json` asset from the same static-site origin and falls back to the public full `data/research.json` archive only when the local snapshot is missing or invalid.
+- Loads the one-record `data/research-latest.json` feed from the canonical `main` branch and falls back to the public full `data/research.json` archive when the compact feed is not yet published or is invalid.
 - Does not call `/api/run`, `/api/results`, `/health`, SQLite, Stripe, or any private/customer endpoint.
 - Does not submit experiments, mutate the archive, or access secrets.
 - Uses text-only DOM rendering for archive-supplied strings.
@@ -27,7 +27,7 @@ After this pull request is reviewed, a separate free Render Static Site can be e
 
 Do not create, replace, or redirect the production web service as part of this PR. First deploy a separate preview site, verify its own URL and browser behavior, and compare its first-load and repeat-load latency against the existing Flask homepage. Only consider a production-domain change after explicit owner review.
 
-The static page itself is served from Render's static-site CDN. The one-record `cdn-preview/research-latest.json` file is generated from the current branch archive and served from the same origin as the HTML and JavaScript. This avoids a GitHub Raw request on the normal first-load path. The full public GitHub Raw archive remains a bounded fallback if the local snapshot is missing or invalid. Whenever the review branch archive is synchronized, refresh this compact file from the first archive record; CI rejects stale or oversized copies. A structurally valid snapshot is displayed even when older than 90 minutes, with an explicit stale warning. The link to the interactive Flask lab is optional and may incur the free web service's wake-up delay.
+The static page itself is served from Render's static-site CDN. Its compact snapshot URL points to the main-branch `data/research-latest.json` file, which the dashboard release workflow updates atomically with the full archive. This means new hourly records can appear without rebuilding or redeploying the static site. Until the dashboard PR publishes that file on `main`, the preview falls back to the full public GitHub Raw archive. A valid snapshot is displayed even when older than 90 minutes, with an explicit stale warning. The link to the interactive Flask lab is optional and may incur the free web service's wake-up delay.
 
 ## Local checks
 
@@ -56,6 +56,6 @@ These are point observations, not a controlled cold-start or global CDN benchmar
 
 ## Current archive fetch mode (isolated staging only)
 
-The staging preview first requests its same-origin `research-latest.json` asset. This file must be refreshed whenever the review branch is synchronized with `data/research.json`; the regression suite and CI compare it with the archive head. A valid snapshot is used even when stale: the UI labels it stale, and the next five-minute refresh checks the same-origin asset again. Only if the local snapshot is missing or invalid does the browser request the full public archive from GitHub Raw. The normal path therefore avoids both the old snapshot 404 and the roughly 100 KB archive transfer.
+The staging preview first requests the canonical main-branch `data/research-latest.json` feed. The scheduled research workflow on the reviewed dashboard branch writes that one-record snapshot atomically with `data/research.json`; once that release-policy change is merged, hourly updates will be visible without a static-site redeploy. Until the compact feed exists on `main`, or if it is invalid, the browser falls back to the full public archive. The client caches responses normally, checks for updates every five minutes, pauses while the tab is hidden, and labels data older than 90 minutes as stale. No local copy of the hourly snapshot is bundled, so the static site cannot silently pin an old archive version.
 
 The preview remains a separate read-only staging site. No production domain, Flask route, database, payment flow, or Render production service is changed.
