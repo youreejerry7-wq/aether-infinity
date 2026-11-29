@@ -308,9 +308,10 @@ def benchmark(samples=10_000, replicates=24, seed=2026):
     execution_order = []
     order_rng = random.Random(seed ^ 0x5EED5EED)
     # Interleave methods in a deterministic shuffled order per replication.
-    # Each estimator uses its own deterministic per-replication RNG stream.
-    # The baseline consumes two uniforms per unit while the conditional and
-    # antithetic estimators consume one; a shared seed would not align units.
+    # Each method starts from the same deterministic stream within a replication.
+    # This is common-random-number pairing at the replication level; methods
+    # consume different draws per unit, so samples are not aligned one-for-one.
+    # The between-method bootstrap therefore resamples whole replicate pairs.
     measured_trials_wall_start = time.perf_counter()
     for i in range(replicates):
         names = list(METHODS)
@@ -318,7 +319,7 @@ def benchmark(samples=10_000, replicates=24, seed=2026):
         execution_order.append(names)
         for name in names:
             method = METHODS[name]
-            rng = random.Random(seed + i * 104729 + 9973 * tuple(METHODS).index(name))
+            rng = random.Random(seed + i * 104729)
             start = time.perf_counter()
             estimate = method(samples, rng)
             elapsed = time.perf_counter() - start
@@ -397,7 +398,7 @@ def benchmark(samples=10_000, replicates=24, seed=2026):
                 [estimate - math.pi for estimate in data["estimates"]],
                 data["durations"],
                 seed ^ (0xEFF1C1E + 104729 * method_index),
-                paired=(name == "circle_hits"),
+                paired=True,
             )
         )
 
@@ -418,7 +419,7 @@ def benchmark(samples=10_000, replicates=24, seed=2026):
         "replications": replicates,
         "seed": seed,
         "execution_order_by_replication": execution_order,
-        "methodology": "Equal independent sampling units, not equal computation; methods are deterministically shuffled and interleaved per replication to reduce fixed-order timing bias. End-to-end wall time includes input validation, variance-reference setup, measured replications, bootstrap calculations, and report-object assembly; it excludes JSON serialization and console output. Measured-trial wall time includes replication scheduling and RNG construction, while per-method durations time only estimator calls. SE is analytic for hit-or-miss and conditional estimators, and a deterministic 16384-point midpoint quadrature approximation for antithetic pairs (two integrand evaluations per unit). Projected equal-wall-time SE and theoretical error-time efficiency use measured median duration per unit and assume linear scaling; they are not measured equal-time trials. Observed RMSE^2 times median wall-time is seed- and machine-specific, not a quantum-speed claim. Each method reports a paired-within-method 95% percentile-bootstrap interval for RMSE and RMSE^2 times median duration. Cross-method observed efficiency ratios use independent between-method percentile-bootstrap resampling because each estimator has its own deterministic RNG stream; the hit-or-miss baseline is paired with itself only for a degenerate self-comparison. These intervals are exploratory at 30 or fewer replications and do not capture cross-machine uncertainty.",
+        "methodology": "Equal independent sampling units, not equal computation; methods are deterministically shuffled and interleaved per replication to reduce fixed-order timing bias. End-to-end wall time includes input validation, variance-reference setup, measured replications, bootstrap calculations, and report-object assembly; it excludes JSON serialization and console output. Measured-trial wall time includes replication scheduling and RNG construction, while per-method durations time only estimator calls. SE is analytic for hit-or-miss and conditional estimators, and a deterministic 16384-point midpoint quadrature approximation for antithetic pairs (two integrand evaluations per unit). Projected equal-wall-time SE and theoretical error-time efficiency use measured median duration per unit and assume linear scaling; they are not measured equal-time trials. Observed RMSE^2 times median wall-time is seed- and machine-specific, not a quantum-speed claim. Each method reports a paired-within-method 95% percentile-bootstrap interval for RMSE and RMSE^2 times median duration. Cross-method observed efficiency ratios use a paired percentile-bootstrap interval, resampling shared per-replication indices because each estimator starts from the same deterministic RNG seed per replication. This is replication-level common-random-number pairing; sampling units are not aligned one-for-one because methods consume different draws per unit. These intervals are exploratory at 30 or fewer replications and do not capture cross-machine uncertainty.",
         "results": results,
     }
     report["end_to_end_wall_seconds"] = time.perf_counter() - benchmark_start
