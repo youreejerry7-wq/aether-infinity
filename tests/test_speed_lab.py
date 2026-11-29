@@ -118,10 +118,12 @@ class SpeedLabTests(unittest.TestCase):
             self.assertEqual(uncertainty["replications"], 3)
             self.assertLessEqual(uncertainty["rmse"]["lower"], uncertainty["rmse"]["upper"])
             cross_method = metrics["observed_error_time_efficiency_bootstrap"]
-            self.assertEqual(
-                cross_method["method"],
-                "paired_between_method_percentile_bootstrap",
+            expected_cross_method = (
+                "paired_between_method_percentile_bootstrap"
+                if name == "circle_hits"
+                else "independent_between_method_percentile_bootstrap"
             )
+            self.assertEqual(cross_method["method"], expected_cross_method)
             self.assertIsNotNone(cross_method["efficiency_ratio"])
 
     def test_analytic_errors_and_observed_error_time_are_explicit(self):
@@ -673,8 +675,8 @@ class CrossMethodEfficiencyBootstrapTests(unittest.TestCase):
                 _bootstrap_error_time_efficiency(*args)
 
 
-    def test_fixed_sample_methods_share_replication_rng_stream_for_paired_bootstrap(self):
-        """The paired cross-method bootstrap must match the shared RNG design."""
+        def test_fixed_sample_methods_use_independent_replication_rng_streams(self):
+        """Different per-unit random consumption requires independent streams."""
         from unittest.mock import patch
         import speed_lab
 
@@ -688,18 +690,21 @@ class CrossMethodEfficiencyBootstrapTests(unittest.TestCase):
 
         stub_methods = {name: make_method(name) for name in METHODS}
         with patch.object(speed_lab, "METHODS", stub_methods):
-            report = benchmark(samples=10, replicates=4, seed=20261126)
+            report = benchmark(samples=10, replicates=4, seed=20261129)
 
-        # Each fixed-sample replication intentionally reuses the same seeded
-        # stream across methods. The paired bootstrap relies on this alignment.
         for replication in range(4):
             draws = [first_draws[name][replication] for name in METHODS]
-            self.assertTrue(all(value == draws[0] for value in draws[1:]))
+            self.assertEqual(len(set(draws)), len(METHODS))
 
         for name in METHODS:
+            expected_method = (
+                "paired_between_method_percentile_bootstrap"
+                if name == "circle_hits"
+                else "independent_between_method_percentile_bootstrap"
+            )
             self.assertEqual(
                 report["results"][name]["observed_error_time_efficiency_bootstrap"]["method"],
-                "paired_between_method_percentile_bootstrap",
+                expected_method,
             )
 
 
