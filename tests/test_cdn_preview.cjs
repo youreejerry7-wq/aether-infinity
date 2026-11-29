@@ -593,13 +593,11 @@ test("initial HTML stays lightweight and avoids third-party render-blocking asse
   const externalLinks = linkTags.filter((tag) => tag.includes('href="https://'));
   const preconnects = linkTags.filter((tag) => /\brel=["']preconnect["']/i.test(tag));
   const preloads = linkTags.filter((tag) => /\brel=["']preload["']/i.test(tag));
-  assert.equal(externalLinks.length, 0, "the normal snapshot path has no external preload or preconnect");
-  assert.equal(preconnects.length, 0);
-  assert.equal(preloads.length, 1);
-  assert.ok(preloads[0].includes(`href="${LATEST_URL}"`));
-  assert.match(preloads[0], /\bas=["']fetch["']/i);
-  assert.match(preloads[0], /\bcrossorigin=["']anonymous["']/i);
-  assert.match(preloads[0], /\bfetchpriority=["']high["']/i);
+  assert.equal(externalLinks.length, 1, "only the public GitHub Raw origin is preconnected");
+  assert.equal(preconnects.length, 1);
+  assert.equal(preloads.length, 0);
+  assert.match(preconnects[0], /href=["']https:\/\/raw\.githubusercontent\.com["']/i);
+  assert.match(preconnects[0], /\bcrossorigin\b/i);
   assert.doesNotMatch(html, /<iframe\b|<img\b/i);
   const policy = html.match(/<meta http-equiv="Content-Security-Policy" content="([^"]+)">/i);
   assert.ok(policy, "static preview must declare a restrictive Content Security Policy");
@@ -629,7 +627,7 @@ test("static preview transfer budget and external data dependency stay bounded",
   const source = script.toString("utf8");
   const absoluteUrls = [...source.matchAll(/https?:\/\/[^"'\s]+/g)].map((match) => match[0]);
   assert.equal(LATEST_URL, "https://raw.githubusercontent.com/youreejerry7-wq/aether-infinity/main/data/research-latest.json");
-  assert.deepEqual(absoluteUrls, [ARCHIVE_URL], "only the full-archive fallback may be external");
+  assert.deepEqual(absoluteUrls, [LATEST_URL, ARCHIVE_URL], "only the compact snapshot and full-archive fallback may be external");
   assert.equal(source.split("fetchImpl(LATEST_URL").length - 1, 1);
   assert.equal(source.split("fetchImpl(ARCHIVE_URL").length - 1, 1);
 });
@@ -654,7 +652,7 @@ test("concurrent refresh attempts do not start duplicate archive requests", asyn
 
 
 
-test("static preview keeps its dependency surface small and same-origin", () => {
+test("static preview keeps its dependency surface small and main-branch data source", () => {
   const html = fs.readFileSync(path.join(__dirname, "../cdn-preview/index.html"), "utf8");
   const scriptSources = [...html.matchAll(/<script\b[^>]*\bsrc=["']([^"']+)["'][^>]*>/gi)]
     .map((match) => match[1]);
@@ -673,13 +671,12 @@ test("static preview keeps its dependency surface small and same-origin", () => 
 
   // Keep first paint independent of third-party scripts, fonts, and stylesheets.
   assert.equal(stylesheetLinks.length, 0);
-  assert.equal(preconnects.length, 0);
-  assert.equal(preloads.length, 1);
-  assert.ok(preloads[0].includes(`href="${LATEST_URL}"`));
-  assert.match(preloads[0], /\bas=["']fetch["']/i);
-  assert.match(preloads[0], /\bcrossorigin=["']anonymous["']/i);
+  assert.equal(preconnects.length, 1);
+  assert.equal(preloads.length, 0);
+  assert.match(preconnects[0], /href=["']https:\/\/raw\.githubusercontent\.com["']/i);
+  assert.match(preconnects[0], /\bcrossorigin\b/i);
 
-  // The only cross-origin network destination is the public read-only archive.
+  // Cross-origin data access is limited to the two public GitHub Raw feeds.
   assert.match(html, /Content-Security-Policy/);
   assert.match(html, /default-src 'none'/);
   assert.match(html, /script-src 'self'/);
