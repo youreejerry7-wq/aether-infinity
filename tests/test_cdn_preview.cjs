@@ -177,14 +177,15 @@ test("a stale full-archive fallback remains visibly labeled when the compact sna
   assert.match(h.document.nodes.summary.textContent, /STALE$/);
   assert.match(h.document.nodes.status.textContent, /Archive is stale/);
 });
-test("staging preview reads the canonical main-branch snapshot URL", async () => {
+test("staging preview reads a same-origin compact snapshot", async () => {
   const payload = archive("current compact snapshot").slice(0, 1);
   const h = makeHarness(async (url) => {
     assert.equal(url, LATEST_URL, "staging should fetch the canonical main snapshot first");
     return { ok: true, status: 200, json: async () => payload };
   }, 1000, null, true);
 
-  assert.match(LATEST_URL, /\/main\/data\/research-latest\.json$/);
+  assert.equal(LATEST_URL, "./research-latest.json");
+  assert.match(ARCHIVE_URL, /^https:\/\/raw\.githubusercontent\.com\/youreejerry7-wq\/aether-infinity\/main\/data\/research\.json$/);
   assert.equal(await h.controller.refresh(false), true);
   assert.deepEqual(h.calls.map((call) => call.url), [LATEST_URL]);
   assert.equal(
@@ -192,8 +193,8 @@ test("staging preview reads the canonical main-branch snapshot URL", async () =>
     "current compact snapshot"
   );
 
-  // The compact snapshot is maintained on main alongside the full archive.
-  // Before PR #2 merges, the missing-snapshot regression verifies safe fallback.
+  // The compact snapshot is served beside the static HTML; the public full
+  // archive remains a read-only fallback if the local asset is unavailable.
   const source = fs.readFileSync(path.join(__dirname, "../cdn-preview/app.js"), "utf8");
   const browserBootstrap = source.slice(source.lastIndexOf("if (root.document"));
   assert.match(browserBootstrap, /compactSnapshotEnabled\s*:\s*true/);
@@ -592,11 +593,9 @@ test("initial HTML stays lightweight and avoids third-party render-blocking asse
   const externalLinks = linkTags.filter((tag) => tag.includes('href="https://'));
   const preconnects = linkTags.filter((tag) => /\brel=["']preconnect["']/i.test(tag));
   const preloads = linkTags.filter((tag) => /\brel=["']preload["']/i.test(tag));
-  assert.equal(externalLinks.length, 2, "only the archive host may be preconnected or preloaded");
-  assert.equal(preconnects.length, 1);
+  assert.equal(externalLinks.length, 0, "the normal snapshot path has no external preload or preconnect");
+  assert.equal(preconnects.length, 0);
   assert.equal(preloads.length, 1);
-  assert.ok(preconnects[0].includes('href="https://raw.githubusercontent.com"'));
-  assert.ok(preconnects[0].includes("crossorigin"));
   assert.ok(preloads[0].includes(`href="${LATEST_URL}"`));
   assert.match(preloads[0], /\bas=["']fetch["']/i);
   assert.match(preloads[0], /\bcrossorigin=["']anonymous["']/i);
@@ -606,7 +605,7 @@ test("initial HTML stays lightweight and avoids third-party render-blocking asse
   assert.ok(policy, "static preview must declare a restrictive Content Security Policy");
   assert.ok(policy[1].includes("default-src 'none'"));
   assert.ok(policy[1].includes("script-src 'self'"));
-  assert.ok(policy[1].includes("connect-src https://raw.githubusercontent.com"));
+  assert.ok(policy[1].includes("connect-src 'self' https://raw.githubusercontent.com"));
   assert.ok(policy[1].includes("object-src 'none'"));
   assert.ok(!policy[1].includes("unsafe-eval"));
   assert.match(html, /<meta name="referrer" content="no-referrer">/i);
@@ -623,13 +622,14 @@ test("static preview transfer budget and external data dependency stay bounded",
   const totalBytes = htmlBytes + scriptBytes;
 
   // Raw source bytes are a conservative bound before HTTP compression.
-  // Allow 11 KiB for the optional-snapshot fallback while keeping the page small.
+  // Keep the local snapshot path small; the full archive is a fallback only.
   assert.ok(scriptBytes <= 11 * 1024, `app.js is ${scriptBytes} bytes; budget is 11264`);
   assert.ok(totalBytes <= 14 * 1024, `HTML + JS are ${totalBytes} bytes; budget is 14336`);
 
   const source = script.toString("utf8");
   const absoluteUrls = [...source.matchAll(/https?:\/\/[^"'\s]+/g)].map((match) => match[0]);
-  assert.deepEqual(absoluteUrls, [LATEST_URL, ARCHIVE_URL], "only the compact snapshot and its fallback may be external");
+  assert.equal(LATEST_URL, "./research-latest.json");
+  assert.deepEqual(absoluteUrls, [ARCHIVE_URL], "only the full-archive fallback may be external");
   assert.equal(source.split("fetchImpl(LATEST_URL").length - 1, 1);
   assert.equal(source.split("fetchImpl(ARCHIVE_URL").length - 1, 1);
 });
@@ -673,8 +673,7 @@ test("static preview keeps its dependency surface small and same-origin", () => 
 
   // Keep first paint independent of third-party scripts, fonts, and stylesheets.
   assert.equal(stylesheetLinks.length, 0);
-  assert.equal(preconnects.length, 1);
-  assert.match(preconnects[0], /href=["']https:\/\/raw\.githubusercontent\.com["']/i);
+  assert.equal(preconnects.length, 0);
   assert.equal(preloads.length, 1);
   assert.ok(preloads[0].includes(`href="${LATEST_URL}"`));
   assert.match(preloads[0], /\bas=["']fetch["']/i);
@@ -684,7 +683,7 @@ test("static preview keeps its dependency surface small and same-origin", () => 
   assert.match(html, /Content-Security-Policy/);
   assert.match(html, /default-src 'none'/);
   assert.match(html, /script-src 'self'/);
-  assert.match(html, /connect-src https:\/\/raw\.githubusercontent\.com/);
+  assert.match(html, /connect-src 'self' https:\/\/raw\.githubusercontent\.com/);
   assert.doesNotMatch(html, /fonts\.googleapis|fonts\.gstatic|googletagmanager|doubleclick/i);
 });
 
@@ -752,4 +751,18 @@ test("a cached stale archive is labeled before the refresh request", () => {
     /Showing saved archive while checking for updates\. Archive is stale \(>90m\)/
   );
   assert.equal(h.calls.length, 0);
+});
+
+test("same-origin snapshot exactly matches the current archive head and stays compact", () => {
+  const archivePath = path.join(__dirname, "../data/research.json");
+  const snapshotPath = path.join(__dirname, "../cdn-preview/research-latest.json");
+  const archive = JSON.parse(fs.readFileSync(archivePath, "utf8"));
+  const snapshot = JSON.parse(fs.readFileSync(snapshotPath, "utf8"));
+  assert.ok(Array.isArray(archive) && archive.length > 0);
+  assert.deepEqual(snapshot, [archive[0]]);
+  assert.equal(LATEST_URL, "./research-latest.json");
+  assert.ok(
+    fs.statSync(snapshotPath).size <= fs.statSync(archivePath).size * 0.2,
+    "the local latest-cycle snapshot must be at least 80% smaller than the full archive"
+  );
 });

@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="A lightweight, read-only AETHER research archive preview.">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; connect-src https://raw.githubusercontent.com; base-uri 'none'; form-action 'none'; object-src 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; connect-src 'self' https://raw.githubusercontent.com; base-uri 'none'; form-action 'none'; object-src 'none'">
   <meta name="referrer" content="no-referrer">
   <meta name="robots" content="noindex, nofollow">
   <title>AETHER ∞ — Archive Preview</title>
@@ -25,17 +25,16 @@
     th { color: #9fb0c6; }
     footer { margin-top: 18px; }
   </style>
-  <link rel="preconnect" href="https://raw.githubusercontent.com" crossorigin>
-  <!-- Start the compact snapshot fetch during HTML parsing; the app reuses this CORS response. -->
-  <link rel="preload" href="https://raw.githubusercontent.com/youreejerry7-wq/aether-infinity/main/data/research-latest.json" as="fetch" crossorigin="anonymous" fetchpriority="high">
-  <script src="./app.js?v=c37da18f52cc" defer></script>
+  <!-- Preload the compact same-origin data asset; the normal path needs no external request. -->
+  <link rel="preload" href="./research-latest.json" as="fetch" crossorigin="anonymous" fetchpriority="high">
+  <script src="./app.js?v=b045bda57858" defer></script>
 </head>
 <body>
   <main>
     <header>
       <h1>AETHER ∞</h1>
       <p>Read-only research archive · lightweight static preview</p>
-      <p>This page reads a compact public GitHub snapshot with a full-archive fallback. It does not call or wake the Flask API.</p>
+      <p>This page reads a compact same-origin snapshot with a public full-archive fallback. It does not call or wake the Flask API.</p>
     </header>
 
     <section aria-labelledby="archive-title">

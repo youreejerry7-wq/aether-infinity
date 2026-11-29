@@ -88,7 +88,7 @@ async function main() {
         response.url.includes("/data/research")
     );
     const compactSnapshotResponses = responseRecords.filter((response) =>
-      response.url.includes("/data/research-latest.json")
+      new URL(response.url).pathname.endsWith("/research-latest.json")
     );
     const compactSnapshotLoaded = compactSnapshotResponses.some(
       (response) => response.status === 200
@@ -113,14 +113,14 @@ async function main() {
     }
     assert.ok(renderedRows > 0, "the public archive should render at least one experiment row");
     assert.ok(
-      externalRequests.length <= 2,
-      "initial view may request one compact snapshot plus one full-archive fallback"
+      externalRequests.length <= 1,
+      "only the optional full-archive fallback may leave the static origin"
     );
     assert.deepEqual(unexpectedExternal, [], "only the public GitHub Raw archive may be contacted");
     assert.deepEqual(flaskOrApiRequests, [], "the static preview must not wake or call the Flask service");
     assert.ok(
-      rawArchiveResponses.some((response) => response.status === 200),
-      "at least one public compact-snapshot or canonical-archive response must succeed"
+      compactSnapshotLoaded || rawArchiveResponses.some((response) => response.status === 200),
+      "the local compact snapshot or public full-archive fallback must load successfully"
     );
     // Generous CI guardrails for the isolated static CDN preview, not a global SLA.
     assert.ok(pageMetrics.navigationTtfbMs > 0 && pageMetrics.navigationTtfbMs <= 3000,
@@ -138,8 +138,8 @@ async function main() {
         compactSnapshotResponse.bodyBytes > 0 && compactSnapshotResponse.bodyBytes <= 2048,
         "a fresh compact snapshot must be nonempty and no larger than 2 KiB"
       );
-      assert.equal(externalRequests.length, 1,
-        "a fresh compact snapshot should require exactly one external archive request");
+      assert.equal(externalRequests.length, 0,
+        "the same-origin compact snapshot should require no external archive request");
       assert.ok(decodedResponseBodyBytes <= 25000,
         "compact-snapshot initial HTML, JS, and data payload should stay below 25 KB");
     } else {
@@ -147,11 +147,15 @@ async function main() {
         fullArchiveLoaded,
         "a stale, missing, or invalid compact snapshot must fall back to the canonical archive"
       );
-      assert.equal(externalRequests.length, 2,
-        "snapshot fallback should make exactly one compact attempt and one canonical request");
+      assert.equal(externalRequests.length, 1,
+        "snapshot fallback should make only one external full-archive request");
       assert.ok(
-        externalRequests.some((url) => url.includes("/data/research-latest.json")),
-        "the compact snapshot endpoint should be attempted before the canonical fallback"
+        requestUrls.some((url) => new URL(url).pathname.endsWith("/research-latest.json")),
+        "the same-origin compact snapshot should be attempted before the canonical fallback"
+      );
+      assert.ok(
+        externalRequests.some((url) => url.endsWith("/data/research.json")),
+        "the public full archive should be used only as fallback"
       );
     }
     assert.ok(dataReadyMs <= 8000, "archive data should become visible within the 8-second preview budget");
