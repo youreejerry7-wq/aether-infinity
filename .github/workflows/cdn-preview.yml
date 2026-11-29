@@ -122,7 +122,7 @@ jobs:
               assert isinstance(snapshot[0].get("experiments"), list)
               assert path.stat().st_size <= 2048
               print(f"Main-branch compact snapshot valid: {path.stat().st_size} bytes")
-              PY
+          PY
               ;;
             404)
               echo "Main-branch compact snapshot is not published yet; the preview will use the full-archive fallback until the release-policy PR publishes it."
