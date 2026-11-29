@@ -16,7 +16,10 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - name: Reject changes to the scheduled research archive
-        if: github.event_name == 'pull_request'
+        # A reverse-sync PR (main -> a review branch) necessarily carries the
+        # latest archive into its merge tree. Enforce archive immutability only
+        # for the normal review direction targeting main.
+        if: github.event_name == 'pull_request' && github.event.pull_request.base.ref == 'main'
         env:
           PR_BASE_REF: ${{ github.event.pull_request.base.ref }}
         shell: bash
