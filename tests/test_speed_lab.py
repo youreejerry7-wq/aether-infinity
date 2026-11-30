@@ -17,10 +17,60 @@ from speed_lab import (
     antithetic_1d,
     antithetic_unit_variance_midpoint,
     benchmark,
+    benchmark_environment,
     benchmark_matched_time,
+    _parse_cgroup_v1_cpu_quota,
+    _parse_cgroup_v2_cpu_max,
     circle_hits,
     conditional_1d,
 )
+
+
+class CpuEnvironmentMetadataTests(unittest.TestCase):
+    def test_cgroup_v2_quota_parser(self):
+        self.assertEqual(
+            _parse_cgroup_v2_cpu_max("200000 100000"),
+            {"cores": 2.0, "source": "cgroup_v2"},
+        )
+        self.assertEqual(
+            _parse_cgroup_v2_cpu_max("max 100000"),
+            {"cores": None, "source": "cgroup_v2_unlimited"},
+        )
+        for invalid in ("", "200000", "bad 100000", "200000 0", "0 100000", None):
+            with self.subTest(value=invalid):
+                self.assertIsNone(_parse_cgroup_v2_cpu_max(invalid))
+
+    def test_cgroup_v1_quota_parser(self):
+        self.assertEqual(
+            _parse_cgroup_v1_cpu_quota("150000", "100000"),
+            {"cores": 1.5, "source": "cgroup_v1"},
+        )
+        self.assertEqual(
+            _parse_cgroup_v1_cpu_quota("-1", "100000"),
+            {"cores": None, "source": "cgroup_v1_unlimited"},
+        )
+        self.assertIsNone(_parse_cgroup_v1_cpu_quota("150000", "0"))
+        self.assertIsNone(_parse_cgroup_v1_cpu_quota("bad", "100000"))
+
+    def test_runtime_report_exposes_optional_cpu_constraints(self):
+        environment = benchmark_environment()
+        self.assertIn("processor_model", environment)
+        self.assertIn("logical_cpu_count_reported", environment)
+        self.assertIn("process_cpu_affinity_count", environment)
+        self.assertIn("cgroup_cpu_quota_cores", environment)
+        self.assertIn("cgroup_cpu_quota_source", environment)
+        self.assertTrue(
+            environment["processor_model"] is None
+            or isinstance(environment["processor_model"], str)
+        )
+        self.assertTrue(
+            environment["process_cpu_affinity_count"] is None
+            or environment["process_cpu_affinity_count"] > 0
+        )
+        self.assertTrue(
+            environment["cgroup_cpu_quota_cores"] is None
+            or environment["cgroup_cpu_quota_cores"] > 0
+        )
 
 
 class SpeedLabTests(unittest.TestCase):
