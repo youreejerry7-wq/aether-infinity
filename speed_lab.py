@@ -12,6 +12,7 @@ import math
 import os
 import platform
 import random
+from pathlib import Path
 import statistics
 import time
 
@@ -24,17 +25,110 @@ ANTITHETIC_VARIANCE_INTERVALS = 16_384
 MAX_VARIANCE_QUADRATURE_INTERVALS = 262_144
 
 
+def _parse_cgroup_v2_cpu_max(value):
+    """Parse cgroup v2 cpu.max into a best-effort CPU quota description."""
+    if not isinstance(value, str):
+        return None
+    fields = value.split()
+    if len(fields) != 2:
+        return None
+    quota_text, period_text = fields
+    try:
+        period = int(period_text)
+    except ValueError:
+        return None
+    if period <= 0:
+        return None
+    if quota_text == "max":
+        return {"cores": None, "source": "cgroup_v2_unlimited"}
+    try:
+        quota = int(quota_text)
+    except ValueError:
+        return None
+    if quota <= 0:
+        return None
+    return {"cores": round(quota / period, 3), "source": "cgroup_v2"}
+
+
+def _parse_cgroup_v1_cpu_quota(quota_text, period_text):
+    """Parse the cgroup v1 CFS quota/period files."""
+    try:
+        quota = int(quota_text)
+        period = int(period_text)
+    except (TypeError, ValueError):
+        return None
+    if period <= 0:
+        return None
+    if quota == -1:
+        return {"cores": None, "source": "cgroup_v1_unlimited"}
+    if quota <= 0:
+        return None
+    return {"cores": round(quota / period, 3), "source": "cgroup_v1"}
+
+
+def _read_cpu_quota():
+    """Read visible cgroup CPU quota when the runner exposes it."""
+    try:
+        result = _parse_cgroup_v2_cpu_max(
+            Path("/sys/fs/cgroup/cpu.max").read_text(encoding="utf-8").strip()
+        )
+        if result is not None:
+            return result
+    except OSError:
+        pass
+    try:
+        quota = Path("/sys/fs/cgroup/cpu/cpu.cfs_quota_us").read_text(encoding="utf-8").strip()
+        period = Path("/sys/fs/cgroup/cpu/cpu.cfs_period_us").read_text(encoding="utf-8").strip()
+        result = _parse_cgroup_v1_cpu_quota(quota, period)
+        if result is not None:
+            return result
+    except OSError:
+        pass
+    return {"cores": None, "source": None}
+
+
+def _read_processor_model():
+    """Return a short processor description when the host exposes one."""
+    try:
+        for line in Path("/proc/cpuinfo").read_text(
+            encoding="utf-8", errors="replace"
+        ).splitlines():
+            key, separator, value = line.partition(":")
+            if separator and key.strip().lower() in ("model name", "hardware"):
+                model = value.strip()
+                if model:
+                    return model[:160]
+    except OSError:
+        pass
+    processor = platform.processor().strip()
+    return processor[:160] or None
+
+
+def _read_cpu_affinity_count():
+    """Return the process CPU-affinity width where the OS exposes it."""
+    try:
+        return len(os.sched_getaffinity(0))
+    except (AttributeError, OSError):
+        return None
+
+
 def benchmark_environment():
-    """Non-identifying runtime context for interpreting local timing results."""
+    """Report non-identifying runtime and best-effort CPU resource context."""
+    quota = _read_cpu_quota()
     return {
         "python_version": platform.python_version(),
         "os_family": platform.system(),
         "machine_architecture": platform.machine(),
+        "processor_model": _read_processor_model(),
         "logical_cpu_count_reported": os.cpu_count(),
+        "process_cpu_affinity_count": _read_cpu_affinity_count(),
+        "cgroup_cpu_quota_cores": quota["cores"],
+        "cgroup_cpu_quota_source": quota["source"],
         "perf_counter_resolution_seconds": time.get_clock_info("perf_counter").resolution,
         "caveat": (
-            "CPU quotas, processor model, background load and energy use "
-            "are not measured; timings are not portable hardware benchmarks."
+            "Processor model, affinity and cgroup quota are best-effort metadata; "
+            "background load, limits outside the visible cgroup and energy use are "
+            "not measured. Timings are not portable hardware benchmarks."
         ),
     }
 
