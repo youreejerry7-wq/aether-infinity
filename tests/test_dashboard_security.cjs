@@ -6,6 +6,13 @@ const vm = require('node:vm');
 const html = fs.readFileSync(path.join(__dirname, '..', 'templates/index.html'), 'utf8');
 const match = html.match(/<script>([\s\S]*?)<\/script>/);
 assert.ok(match, 'Expected dashboard script');
+assert.match(html, /Scheduled Simulation Dashboard/, 'Use simulation wording in the page title');
+assert.match(html, /Scheduled Simulation Runs/, 'Describe the archive as scheduled simulations');
+assert.match(html, /best-effort; scheduled events can be delayed or dropped/i,
+  'Do not promise hourly GitHub schedule delivery');
+assert.match(html, /simulated statistical baselines, not scientific discoveries/i,
+  'Do not present synthetic runs as scientific discoveries');
+assert.match(html, /Interactive Monte Carlo Demo/, 'Label the interactive estimator as a demo');
 assert.match(html, /<link rel="preconnect" href="https:\/\/raw\.githubusercontent\.com" crossorigin>/,
   'Warm the archive origin before the first compact-snapshot request');
 const latestUrl = 'https://raw.githubusercontent.com/youreejerry7-wq/aether-infinity/main/data/research-latest.json';
