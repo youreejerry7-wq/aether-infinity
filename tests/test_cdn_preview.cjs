@@ -756,3 +756,13 @@ test("compact snapshot follows the main-branch feed and no stale static copy is 
   assert.equal(ARCHIVE_URL, "https://raw.githubusercontent.com/youreejerry7-wq/aether-infinity/main/data/research.json");
   assert.equal(fs.existsSync(snapshotPath), false, "the static site must not bundle an hourly snapshot that can go stale");
 });
+
+
+test("staging cache guidance revalidates HTML and caches only the content-versioned script", () => {
+  const readme = fs.readFileSync(path.join(__dirname, "../cdn-preview/README.md"), "utf8");
+  assert.match(readme, /\| \x60\/app\.js\x60 \| \x60Cache-Control\x60 \| \x60public, max-age=31536000, immutable\x60 \|/);
+  assert.match(readme, /\| \x60\/\x60 \| \x60Cache-Control\x60 \| \x60no-cache\x60 \|/);
+  assert.match(readme, /\| \x60\/index\.html\x60 \| \x60Cache-Control\x60 \| \x60no-cache\x60 \|/);
+  assert.match(readme, /HTML must revalidate/i);
+  assert.match(readme, /does not change Render settings/i);
+});
