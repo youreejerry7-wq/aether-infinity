@@ -59,3 +59,16 @@ These are point observations, not a controlled cold-start or global CDN benchmar
 The staging preview first requests the canonical main-branch `data/research-latest.json` feed. The scheduled research workflow on the reviewed dashboard branch writes that one-record snapshot atomically with `data/research.json`; once that release-policy change is merged, hourly updates will be visible without a static-site redeploy. Until the compact feed exists on `main`, or if it is invalid, the browser falls back to the full public archive. The client caches responses normally, checks for updates every five minutes, pauses while the tab is hidden, and labels data older than 90 minutes as stale. No local copy of the hourly snapshot is bundled, so the static site cannot silently pin an old archive version.
 
 The preview remains a separate read-only staging site. No production domain, Flask route, database, payment flow, or Render production service is changed.
+
+
+## Recommended response caching (staging site)
+
+Render static sites support per-path response headers in **Settings → Headers** ([official documentation](https://render.com/docs/static-site-headers)). For this isolated preview, the JavaScript URL in `index.html` includes the first 12 characters of the file's Git blob SHA; the CI suite verifies that token changes whenever `app.js` changes. After reviewing this PR, configure these rules on the separate `aether-cdn-preview` static site:
+
+| Path | Header | Value |
+| --- | --- | --- |
+| `/app.js` | `Cache-Control` | `public, max-age=31536000, immutable` |
+| `/` | `Cache-Control` | `no-cache` |
+| `/index.html` | `Cache-Control` | `no-cache` |
+
+The HTML must revalidate so browsers discover the next versioned script URL; the content-versioned script can then be cached for a year. Do **not** apply the immutable rule to HTML or the hourly GitHub Raw archive. These are manual staging-site settings: this PR does not change Render settings, the production Flask service, or its domain. After applying them, verify with `curl -I https://aether-cdn-preview.onrender.com/` and `curl -I 'https://aether-cdn-preview.onrender.com/app.js?v=<current-version>'` that the returned `Cache-Control` values match the table.
