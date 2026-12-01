@@ -758,11 +758,12 @@ test("compact snapshot follows the main-branch feed and no stale static copy is 
 });
 
 
-test("staging cache guidance revalidates HTML and caches only the content-versioned script", () => {
+
+test("staging cache guidance revalidates HTML and preserves positive CDN shared caching", () => {
   const readme = fs.readFileSync(path.join(__dirname, "../cdn-preview/README.md"), "utf8");
-  assert.match(readme, /\| \x60\/app\.js\x60 \| \x60Cache-Control\x60 \| \x60public, max-age=31536000, immutable\x60 \|/);
-  assert.match(readme, /\| \x60\/\x60 \| \x60Cache-Control\x60 \| \x60no-cache\x60 \|/);
-  assert.match(readme, /\| \x60\/index\.html\x60 \| \x60Cache-Control\x60 \| \x60no-cache\x60 \|/);
-  assert.match(readme, /HTML must revalidate/i);
+  assert.match(readme, /\| \x60\/app\.js\x60 \| \x60Cache-Control\x60 \| \x60public, max-age=31536000, immutable, s-maxage=31536000\x60 \|/);
+  assert.match(readme, /\| \x60\/\x60 and \x60\/index\.html\x60 \| \x60Cache-Control\x60 \| \x60public, max-age=0, s-maxage=300\x60 \|/);
+  assert.match(readme, /HTML is revalidated by browsers/i);
+  assert.match(readme, /Render invalidates the CDN on deploy/i);
   assert.match(readme, /does not change Render settings/i);
 });
