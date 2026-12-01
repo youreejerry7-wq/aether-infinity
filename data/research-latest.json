@@ -1,36 +1,36 @@
 [
   {
-    "time": "2026-11-30T11:39:00.447917+00:00",
+    "time": "2026-12-01T02:08:18.422353+00:00",
     "experiments": [
       {
         "name": "Fair coin frequency",
-        "observed": 0.50176,
+        "observed": 0.50026,
         "expected": 0.5,
-        "z_score": 1.113,
+        "z_score": 0.164,
         "trials": 100000,
         "flag": false
       },
       {
         "name": "Uniform threshold frequency",
-        "observed": 0.24838,
+        "observed": 0.24879,
         "expected": 0.25,
-        "z_score": -1.183,
+        "z_score": -0.884,
         "trials": 100000,
         "flag": false
       },
       {
         "name": "Monte Carlo pi estimation",
-        "observed": 3.1494,
+        "observed": 3.13564,
         "expected": 3.141593,
-        "z_score": 1.503,
+        "z_score": -1.146,
         "trials": 100000,
         "flag": false
       },
       {
         "name": "Rare-event frequency",
-        "observed": 0.020015,
+        "observed": 0.0196,
         "expected": 0.02,
-        "z_score": 0.048,
+        "z_score": -1.278,
         "trials": 200000,
         "flag": false
       }
