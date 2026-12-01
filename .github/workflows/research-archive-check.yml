@@ -7,6 +7,7 @@ on:
       - 'data/research-latest.json'
       - 'tests/test_research_archive.py'
       - '.github/workflows/research.yml'
+      - '.github/workflows/render-deploy-verification.yml'
       - '.github/workflows/research-archive-check.yml'
   workflow_dispatch:
 

@@ -114,5 +114,22 @@ class ResearchArchiveTests(unittest.TestCase):
                         self.assertTrue(item["flag"])
 
 
+    def test_render_deploy_verification_is_revision_pinned_and_skips_synthetic_only_changes(self):
+        workflow = DATA_DIR.parent / ".github" / "workflows" / "render-deploy-verification.yml"
+        content = workflow.read_text(encoding="utf-8")
+        self.assertIn("branches:\\n      - main", content)
+        self.assertIn("paths-ignore:", content)
+        for ignored_path in ("'data/**'", "'research.py'", "'tests/**'", "'.github/workflows/**'"):
+            with self.subTest(ignored_path=ignored_path):
+                self.assertIn(ignored_path, content)
+        self.assertIn("EXPECTED_SHA: ${{ github.sha }}", content)
+        self.assertIn("https://aether-infinity.onrender.com/health", content)
+        self.assertIn('get("revision")', content)
+        self.assertIn('== "$EXPECTED_SHA"', content)
+        self.assertIn("contents: read", content)
+        self.assertIn("timeout-minutes: 10", content)
+        self.assertIn("seq 1 20", content)
+
+
 if __name__ == "__main__":
     unittest.main()
