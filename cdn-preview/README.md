@@ -63,12 +63,11 @@ The preview remains a separate read-only staging site. No production domain, Fla
 
 ## Recommended response caching (staging site)
 
-Render static sites support per-path response headers in **Settings → Headers** ([official documentation](https://render.com/docs/static-site-headers)). For this isolated preview, the JavaScript URL in `index.html` includes the first 12 characters of the file's Git blob SHA; the CI suite verifies that token changes whenever `app.js` changes. After reviewing this PR, configure these rules on the separate `aether-cdn-preview` static site:
+Render static sites support per-path response headers in **Settings → Headers** ([official documentation](https://render.com/docs/static-site-headers)). The current staging response already includes a positive shared-cache lifetime (`s-maxage=300`). Preserve that CDN behavior when customizing headers. The JavaScript URL in `index.html` includes the first 12 characters of the file's Git blob SHA; the CI suite verifies that token changes whenever `app.js` changes. After reviewing this PR, configure these rules on the separate `aether-cdn-preview` static site:
 
 | Path | Header | Value |
 | --- | --- | --- |
-| `/app.js` | `Cache-Control` | `public, max-age=31536000, immutable` |
-| `/` | `Cache-Control` | `no-cache` |
-| `/index.html` | `Cache-Control` | `no-cache` |
+| `/app.js` | `Cache-Control` | `public, max-age=31536000, immutable, s-maxage=31536000` |
+| `/` and `/index.html` | `Cache-Control` | `public, max-age=0, s-maxage=300` |
 
-The HTML must revalidate so browsers discover the next versioned script URL; the content-versioned script can then be cached for a year. Do **not** apply the immutable rule to HTML or the hourly GitHub Raw archive. These are manual staging-site settings: this PR does not change Render settings, the production Flask service, or its domain. After applying them, verify with `curl -I https://aether-cdn-preview.onrender.com/` and `curl -I 'https://aether-cdn-preview.onrender.com/app.js?v=<current-version>'` that the returned `Cache-Control` values match the table.
+The HTML is revalidated by browsers on each navigation while Render's shared CDN may reuse it for five minutes. The content-versioned script can be cached for a year by browsers and shared caches; its URL changes when the Git blob changes, and Render invalidates the CDN on deploy. Do **not** apply the immutable rule to HTML or the hourly GitHub Raw archive. These are manual staging-site settings: this PR does not change Render settings, the production Flask service, or its domain. After applying them, verify with `curl -I https://aether-cdn-preview.onrender.com/` and `curl -I 'https://aether-cdn-preview.onrender.com/app.js?v=<current-version>'` that the returned `Cache-Control` values retain positive `s-maxage` and match the table.
