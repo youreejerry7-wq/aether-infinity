@@ -117,7 +117,7 @@ class ResearchArchiveTests(unittest.TestCase):
     def test_render_deploy_verification_is_revision_pinned_and_skips_synthetic_only_changes(self):
         workflow = DATA_DIR.parent / ".github" / "workflows" / "render-deploy-verification.yml"
         content = workflow.read_text(encoding="utf-8")
-        self.assertIn("branches:\\n      - main", content)
+        self.assertIn("branches:" + chr(10) + "      - main", content)
         self.assertIn("paths-ignore:", content)
         for ignored_path in ("'data/**'", "'research.py'", "'tests/**'", "'.github/workflows/**'"):
             with self.subTest(ignored_path=ignored_path):
