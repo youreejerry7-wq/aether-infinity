@@ -22,6 +22,17 @@ class BoxDesignLabTests(unittest.TestCase):
         self.assertEqual(lab.box_volume(20, 30, True), 0)
         self.assertEqual(lab.box_volume("20", 30, 2), 0)
 
+    def test_finite_inputs_that_overflow_are_rejected(self):
+        with self.assertRaisesRegex(OverflowError, "box volume exceeds"):
+            lab.box_volume(1e308, 1e308, 1.0)
+
+        with self.assertRaisesRegex(OverflowError, "volume difference exceeds"):
+            lab.range_robustness_report(
+                4.0,
+                width_range=(1e308, 1e308),
+                height_range=(1e308, 1e308),
+            )
+
     def test_training_seed_reproducible_and_bounded(self):
         a = lab.training_sheets(42)
         self.assertEqual(a, lab.training_sheets(42))
