@@ -65,7 +65,10 @@ def box_volume(width, height, cut):
         return 0.0
     if width <= 0 or height <= 0 or not 0 < cut < min(width, height) / 2:
         return 0.0
-    return cut * (width - 2 * cut) * (height - 2 * cut)
+    volume = cut * (width - 2 * cut) * (height - 2 * cut)
+    if not _is_finite_real(volume):
+        raise OverflowError("modeled box volume exceeds the finite numeric range")
+    return volume
 
 
 def training_sheets(seed=SEED):
@@ -180,11 +183,14 @@ def _validate_dimension_range(bounds, name):
 
 def _volume_difference(width, height, cut, baseline):
     """Factorized V(cut)-V(baseline), bilinear in width and height."""
-    return (cut - baseline) * (
+    difference = (cut - baseline) * (
         width * height
         - 2 * (cut + baseline) * (width + height)
         + 4 * (cut * cut + cut * baseline + baseline * baseline)
     )
+    if not _is_finite_real(difference):
+        raise OverflowError("modeled volume difference exceeds the finite numeric range")
+    return difference
 
 
 def range_robustness_report(
