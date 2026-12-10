@@ -1,0 +1,53 @@
+name: Verify AETHER Render production revision
+
+on:
+  push:
+    branches:
+      - main
+    paths-ignore:
+      - 'data/**'
+      - 'research.py'
+      - 'tests/**'
+      - '.github/workflows/**'
+      - 'README.md'
+      - 'AGENTS.md'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify-production-revision:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      EXPECTED_SHA: ${{ github.sha }}
+    steps:
+      - name: Wait for production health to report this application commit
+        shell: bash
+        run: |
+          set -euo pipefail
+          endpoint='https://aether-infinity.onrender.com/health'
+          output="$RUNNER_TEMP/aether-health.json"
+          for attempt in $(seq 1 20); do
+            if code=$(curl -sS --connect-timeout 5 --max-time 10 -o "$output" -w '%{http_code}' "$endpoint"); then
+              if [[ "$code" == '200' ]]; then
+                actual=$(python -c 'import json, re, sys; value=json.load(open(sys.argv[1], encoding="utf-8")).get("revision"); print(value if isinstance(value, str) and re.fullmatch(r"[0-9a-f]{40}", value) else "")' "$output" 2>/dev/null || true)
+                if [[ "$actual" == "$EXPECTED_SHA" ]]; then
+                  echo "PASS: Render reports the expected application revision $actual."
+                  exit 0
+                elif [[ -z "$actual" ]]; then
+                  echo "HTTP 200, but /health has not reported a validated deployed revision yet."
+                else
+                  echo "Render currently reports $actual; waiting for $EXPECTED_SHA (attempt $attempt/20)."
+                fi
+              else
+                echo "GET /health returned HTTP $code (attempt $attempt/20)."
+              fi
+            else
+              echo "GET /health had a transport failure (attempt $attempt/20)."
+            fi
+            if [[ "$attempt" -lt 20 ]]; then sleep 15; fi
+          done
+          echo "::error::Render did not report the pushed application revision $EXPECTED_SHA within the bounded verification window."
+          exit 1
