@@ -1,5 +1,43 @@
 [
   {
+    "time": "2026-12-13T17:48:04.784415+00:00",
+    "experiments": [
+      {
+        "name": "Fair coin frequency",
+        "observed": 0.49788,
+        "expected": 0.5,
+        "z_score": -1.341,
+        "trials": 100000,
+        "flag": false
+      },
+      {
+        "name": "Uniform threshold frequency",
+        "observed": 0.25153,
+        "expected": 0.25,
+        "z_score": 1.117,
+        "trials": 100000,
+        "flag": false
+      },
+      {
+        "name": "Monte Carlo pi estimation",
+        "observed": 3.1386,
+        "expected": 3.141593,
+        "z_score": -0.576,
+        "trials": 100000,
+        "flag": false
+      },
+      {
+        "name": "Rare-event frequency",
+        "observed": 0.020965,
+        "expected": 0.02,
+        "z_score": 3.083,
+        "trials": 200000,
+        "flag": false
+      }
+    ],
+    "interpretation": "Flags indicate deviations worth replication, not discoveries. Multiple-testing corrections and independent validation are required."
+  },
+  {
     "time": "2026-12-13T02:57:13.868459+00:00",
     "experiments": [
       {
@@ -3755,44 +3793,6 @@
         "observed": 0.02029,
         "expected": 0.02,
         "z_score": 0.926,
-        "trials": 200000,
-        "flag": false
-      }
-    ],
-    "interpretation": "Flags indicate deviations worth replication, not discoveries. Multiple-testing corrections and independent validation are required."
-  },
-  {
-    "time": "2026-11-08T20:49:54.960263+00:00",
-    "experiments": [
-      {
-        "name": "Fair coin frequency",
-        "observed": 0.49823,
-        "expected": 0.5,
-        "z_score": -1.119,
-        "trials": 100000,
-        "flag": false
-      },
-      {
-        "name": "Uniform threshold frequency",
-        "observed": 0.25009,
-        "expected": 0.25,
-        "z_score": 0.066,
-        "trials": 100000,
-        "flag": false
-      },
-      {
-        "name": "Monte Carlo pi estimation",
-        "observed": 3.14716,
-        "expected": 3.141593,
-        "z_score": 1.072,
-        "trials": 100000,
-        "flag": false
-      },
-      {
-        "name": "Rare-event frequency",
-        "observed": 0.019995,
-        "expected": 0.02,
-        "z_score": -0.016,
         "trials": 200000,
         "flag": false
       }
